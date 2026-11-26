@@ -1,0 +1,28 @@
+# IDE & Secrets & local config (NEVER commit)
+.idea/
+.vscode/
+.env
+cookies.txt
+*.bak
+
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Temporary media & keyframes
+bin/
+tmp/
+tmp_*
+keyframes/
+*.mp4
+*.webm
+*.mkv
+*.m4a
+*.mp3
+*.wav
+*.vtt
+*.srt
