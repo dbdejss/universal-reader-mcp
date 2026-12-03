@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Universal Reader 浏览器桥接",
+  "version": "0.1.3",
+  "description": "让 Claude Code / Cursor / Gemini 通过你自己的浏览器读取视频内容（不伪造请求，遇验证由你本人完成）。",
+  "permissions": ["tabs", "scripting", "storage", "alarms", "webRequest", "notifications", "cookies"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://*.douyin.com/*",
+    "https://*.iesdouyin.com/*",
+    "https://*.douyinvod.com/*",
+    "https://*.douyinpic.com/*",
+    "https://*.zjcdn.com/*",
+    "https://*.amemv.com/*",
+    "https://*.xiaohongshu.com/*",
+    "https://xhslink.com/*",
+    "https://*.xhscdn.com/*",
+    "https://*.kuaishou.com/*",
+    "https://*.kwaicdn.com/*",
+    "https://*.yximgs.com/*",
+    "https://*.bilibili.com/*",
+    "https://*.b23.tv/*",
+    "https://b23.tv/*",
+    "https://*.bilivideo.com/*",
+    "https://*.bilivideo.cn/*",
+    "https://*.tiktok.com/*",
+    "https://*.tiktokcdn.com/*",
+    "https://*.tiktokv.com/*",
+    "https://*.ixigua.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Universal Reader 浏览器桥接",
+    "default_popup": "popup.html",
+    "default_icon": "icon.png"
+  },
+  "options_page": "options.html"
+}

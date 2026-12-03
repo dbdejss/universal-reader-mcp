@@ -26,3 +26,7 @@ keyframes/
 *.wav
 *.vtt
 *.srt
+
+# Browser bridge temp files
+bridge_cache/
+bridge.log*

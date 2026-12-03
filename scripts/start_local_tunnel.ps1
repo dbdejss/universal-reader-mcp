@@ -12,6 +12,17 @@ if (-not (Test-Path $CfExe)) {
     throw "Missing $CfExe"
 }
 
+Write-Host "=== 0. Starting browser bridge (127.0.0.1:8765) ===" -ForegroundColor Cyan
+$bridgeProc = Start-Process -FilePath $VenvPython `
+    -ArgumentList "-m", "universal_reader.bridge.server" `
+    -WorkingDirectory $ProjectRoot `
+    -WindowStyle Hidden `
+    -PassThru
+Start-Sleep -Seconds 2
+if ($bridgeProc.HasExited) {
+    Write-Host "[WARN] Browser bridge failed to start (check BRIDGE_TOKEN in .env). Douyin/Xiaohongshu may not work." -ForegroundColor Yellow
+}
+
 Write-Host "=== 1. Starting local universal-reader HTTP server (127.0.0.1:8000) ===" -ForegroundColor Cyan
 $mcpProc = Start-Process -FilePath $VenvPython `
     -ArgumentList "-m", "universal_reader.server", "--transport", "streamable-http", "--host", "127.0.0.1", "--port", "8000" `
@@ -54,6 +65,6 @@ Write-Host ""
 Write-Host "[OK] Local tunnel is ready!" -ForegroundColor Green
 Write-Host "Grok Bot MCP URL: $tunnelUrl/mcp" -ForegroundColor Yellow
 Write-Host "Authorization: Bearer <see MCP_AUTH_TOKEN in .env>" -ForegroundColor Yellow
-Write-Host "MCP PID: $($mcpProc.Id) | Cloudflared PID: $($cfProc.Id)"
+Write-Host "MCP PID: $($mcpProc.Id) | Cloudflared PID: $($cfProc.Id) | Bridge PID: $($bridgeProc.Id)"
 # Keep script alive while processes run
 Wait-Process -Id $mcpProc.Id, $cfProc.Id

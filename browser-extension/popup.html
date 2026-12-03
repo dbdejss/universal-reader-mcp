@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; width: 320px; margin: 12px; color: #222; font-size: 13px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #bbb; }
+    .dot.on { background: #16a34a; }
+    .msg { color: #555; margin: 8px 0 12px; line-height: 1.5; }
+    h3 { font-size: 13px; margin: 12px 0 6px; }
+    ul { padding-left: 16px; margin: 0; }
+    li { margin-bottom: 4px; word-break: break-all; }
+    .ok { color: #16a34a; } .fail { color: #dc2626; }
+    a { color: #1677ff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="row"><span id="dot" class="dot"></span><strong id="state">未连接</strong></div>
+  <div id="msg" class="msg"></div>
+  <a id="options">打开设置</a>
+  <h3>最近任务</h3>
+  <ul id="history"><li>暂无</li></ul>
+  <script src="popup.js"></script>
+</body>
+</html>

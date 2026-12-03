@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Universal Reader 浏览器桥接 - 设置</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; max-width: 560px; margin: 32px auto; color: #222; }
+    h1 { font-size: 20px; }
+    label { display: block; margin: 16px 0 6px; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; }
+    button { margin-top: 20px; padding: 8px 18px; font-size: 14px; border: 0; border-radius: 6px; background: #1677ff; color: #fff; cursor: pointer; }
+    .tip { color: #666; font-size: 13px; line-height: 1.6; }
+    #msg { margin-left: 12px; color: #16a34a; }
+  </style>
+</head>
+<body>
+  <h1>Universal Reader 浏览器桥接</h1>
+  <p class="tip">本扩展只会在你自己的浏览器里正常打开视频页面并读取播放地址，不伪造请求、不破解验证码。遇到登录或验证时会切到前台，由你本人完成。</p>
+
+  <label for="bridgeUrl">桥接服务地址</label>
+  <input id="bridgeUrl" placeholder="http://127.0.0.1:8765" />
+
+  <label for="token">桥接令牌（与项目 .env 中的 BRIDGE_TOKEN 一致）</label>
+  <input id="token" type="password" placeholder="粘贴 BRIDGE_TOKEN" />
+
+  <button id="save">保存并连接</button><span id="msg"></span>
+
+  <script src="options.js"></script>
+</body>
+</html>

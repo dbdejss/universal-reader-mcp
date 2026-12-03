@@ -37,6 +37,10 @@ class Settings:
     jina_api_key: str
     max_video_size_mb: int
     keyframes_dir: Path
+    # 浏览器桥接（借用用户自己的浏览器获取视频流）
+    bridge_url: str = "http://127.0.0.1:8765"
+    bridge_token: str = ""
+    bridge_timeout: int = 150
 
 
 def get_settings() -> Settings:
@@ -51,6 +55,11 @@ def get_settings() -> Settings:
     except ValueError:
         max_size = 100
 
+    try:
+        bridge_timeout = int(os.getenv("BRIDGE_TIMEOUT", "150").strip() or "150")
+    except ValueError:
+        bridge_timeout = 150
+
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
@@ -61,4 +70,7 @@ def get_settings() -> Settings:
         jina_api_key=os.getenv("JINA_API_KEY", "").strip(),
         max_video_size_mb=max_size,
         keyframes_dir=keyframes_dir,
+        bridge_url=(os.getenv("BRIDGE_URL", "").strip() or "http://127.0.0.1:8765").rstrip("/"),
+        bridge_token=os.getenv("BRIDGE_TOKEN", "").strip(),
+        bridge_timeout=bridge_timeout,
     )

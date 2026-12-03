@@ -93,3 +93,49 @@ universal-reader --transport streamable-http --host 0.0.0.0 --port 8000
 ### 3. 需要额外安装 `ffmpeg` 或下载 Playwright 浏览器吗？
 - **不需要手动安装 `ffmpeg`**：项目内置了 `imageio-ffmpeg`，会自动提供 `ffmpeg` 二进制用于视频合并与关键帧抽帧。
 - **不需要执行 `playwright install`**：Windows 下会优先复用系统自带的 **Microsoft Edge** 或 **Google Chrome** 进行浏览器渲染兜底（Linux 无桌面服务器环境如需兜底，再执行一次 `playwright install chromium` 即可）。
+
+
+---
+
+## 浏览器桥接模式（抖音 / 小红书等强风控平台）
+
+抖音、小红书等平台的网页端有动态签名和风控，`yt-dlp` 和无头浏览器经常返回 403 或弹验证。
+浏览器桥接模式**借用你自己的 Chrome**：在你已登录的浏览器里正常打开视频页面，读取页面播放器的真实播放地址再下载。
+不伪造请求、不破解验证码；遇到登录或验证时，扩展会把标签页切到前台，**由你本人完成**。
+
+```
+AI 工具 ──MCP──> universal-reader ──HTTP──> 桥接服务(127.0.0.1:8765) ──WebSocket──> Chrome 扩展
+                                                    ▲                                   │
+                                                    └──────── 上传 mp4（取走即删）───────┘
+```
+
+### 1. 启动桥接服务
+`.env` 中已生成 `BRIDGE_TOKEN`，然后运行：
+```powershell
+.\.venv\Scripts\python.exe -m universal_reader.bridge.server
+```
+
+### 2. 安装 Chrome 扩展
+1. 打开 `chrome://extensions`，右上角开启「开发者模式」；
+2. 点「加载已解压的扩展程序」，选择项目里的 `browser-extension` 目录；
+3. 点扩展图标 →「打开设置」，填入桥接地址 `http://127.0.0.1:8765` 和 `.env` 里的 `BRIDGE_TOKEN`，保存；
+4. 扩展弹窗显示「已连接桥接服务」即可。
+
+### 3. 使用
+在 Claude Code / Cursor / Gemini 里直接粘贴抖音分享文案或链接即可。解析顺序：
+- 抖音 / 小红书 / 快手 / 西瓜：**优先走浏览器桥接**；
+- 其他平台：`yt-dlp` → B站 API → 浏览器桥接 → 无头浏览器兜底。
+
+### 4. 手机端接入（远程 MCP）
+```powershell
+.\scripts\start_local_tunnel.ps1
+```
+脚本会同时启动桥接服务、HTTP 版 MCP 和 Cloudflare 隧道，输出形如 `https://xxx.trycloudflare.com/mcp` 的地址。
+在手机 Claude / ChatGPT 中添加自定义连接器，填该地址，鉴权使用 `.env` 里的 `MCP_AUTH_TOKEN`（Bearer）。
+
+> 注意：桥接模式需要**电脑开机、Chrome 已打开并登录对应平台**。
+
+### 使用边界
+- 仅用于个人理解视频内容，视频文件被 MCP 取走后立即删除；
+- 默认每分钟最多 6 条（`BRIDGE_MAX_PER_MINUTE`），请勿用于批量下载或搬运他人作品；
+- 页面使用 blob / MSE 分片播放时暂不支持（会给出明确提示）。

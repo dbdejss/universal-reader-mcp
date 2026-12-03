@@ -29,6 +29,7 @@ local-asr = [
 
 [project.scripts]
 universal-reader = "universal_reader.server:main"
+universal-reader-bridge = "universal_reader.bridge.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/universal_reader"]

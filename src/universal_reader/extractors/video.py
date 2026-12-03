@@ -22,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from universal_reader.config import Settings, get_settings
 from universal_reader.utils import extract_url
@@ -714,6 +715,144 @@ def _download_via_playwright(
     raise RuntimeError(f"视频直链下载失败：{last_err}")
 
 
+# 这些平台的网页端有较强的风控，yt-dlp 基本拿不到；配置了浏览器桥接时直接走桥接，省去十几秒无效等待
+_BRIDGE_PREFERRED_HOSTS = (
+    "douyin.com",
+    "iesdouyin.com",
+    "xiaohongshu.com",
+    "xhslink.com",
+    "kuaishou.com",
+    "ixigua.com",
+)
+
+
+def _bridge_preferred(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _BRIDGE_PREFERRED_HOSTS)
+
+
+def _download_via_bridge(
+    url: str,
+    out_dir: Path,
+    settings: Settings,
+) -> tuple[dict[str, Any], Path]:
+    """通过本机浏览器桥接服务 + Chrome 扩展，在用户自己的浏览器中获取视频。"""
+    import httpx
+
+    if not settings.bridge_token:
+        raise RuntimeError("未配置 BRIDGE_TOKEN，浏览器桥接未启用")
+
+    base = settings.bridge_url
+    headers = {"Authorization": f"Bearer {settings.bridge_token}"}
+    # trust_env=False：避免系统代理把本机请求转发出去
+    with httpx.Client(timeout=settings.bridge_timeout + 30, trust_env=False) as client:
+        try:
+            resp = client.post(
+                f"{base}/api/fetch",
+                json={"url": url, "timeout": settings.bridge_timeout},
+                headers=headers,
+            )
+        except httpx.ConnectError as exc:
+            raise RuntimeError(
+                f"无法连接浏览器桥接服务 {base}（请先运行 `python -m universal_reader.bridge.server`）"
+            ) from exc
+
+        if resp.status_code != 200:
+            try:
+                detail = resp.json().get("error", resp.text)
+            except Exception:
+                detail = resp.text
+            raise RuntimeError(f"浏览器桥接失败（HTTP {resp.status_code}）：{detail}")
+
+        data = resp.json()
+        video_path = out_dir / "video.mp4"
+        with client.stream("GET", f"{base}{data['download_url']}", headers=headers) as file_resp:
+            file_resp.raise_for_status()
+            with open(video_path, "wb") as f:
+                for chunk in file_resp.iter_bytes(chunk_size=65536):
+                    f.write(chunk)
+
+    raw_meta = data.get("meta") or {}
+    title = (raw_meta.get("title") or "").strip()
+    description = (raw_meta.get("description") or "").strip()
+    uploader = (raw_meta.get("uploader") or "").strip()
+
+    # 作者兜底：抖音页面描述形如「…… - 作者名于20261115发布在抖音，……」
+    if not uploader and description:
+        m = re.search(r" - (.+?)于\d{8}发布在抖音", description)
+        if m:
+            uploader = m.group(1).strip()
+    # 标题去掉末尾的话题标签，保持简洁
+    clean_title = re.sub(r"\s*#\S+", "", title).strip()
+
+    meta: dict[str, Any] = {
+        "id": raw_meta.get("id") or "video",
+        "title": clean_title or title or "未知标题",
+        "uploader": uploader or "未知作者",
+        "duration": raw_meta.get("duration") or _probe_duration(video_path),
+        "description": description,
+    }
+    return meta, video_path
+
+
+def _probe_duration(video_path: Path) -> float | None:
+    """用 ffmpeg 读取视频文件时长（浏览器后台标签页未加载 metadata 时的兜底）。"""
+    ffmpeg = _get_ffmpeg_exe()
+    if not ffmpeg:
+        return None
+    try:
+        proc = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(video_path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except Exception:
+        return None
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr or "")
+    if not m:
+        return None
+    h, mi, s = m.groups()
+    return int(h) * 3600 + int(mi) * 60 + float(s)
+
+
+def _fallback_download(
+    url: str,
+    tmp_dir: Path,
+    settings: Settings,
+    ytdlp_err: Exception,
+    bridge_err: Exception | None,
+) -> tuple[dict[str, Any], Path]:
+    """yt-dlp 失败后的兜底链：B站 API → 浏览器桥接 → Playwright 无头浏览器。"""
+    # 1) Bilibili API fallback (lightweight, bypasses overseas IP 412 without a browser)
+    if _is_bilibili_url(url):
+        try:
+            return _download_bilibili_via_api(url, tmp_dir, settings)
+        except Exception as bili_err:
+            raise RuntimeError(
+                f"B站视频解析失败：\n- yt-dlp: {ytdlp_err}\n- B站API兜底: {bili_err}"
+            ) from bili_err
+
+    errors = [f"- yt-dlp: {ytdlp_err}"]
+    # 2) 浏览器桥接（若前面没试过）
+    if settings.bridge_token and bridge_err is None:
+        try:
+            return _download_via_bridge(url, tmp_dir, settings)
+        except Exception as exc:
+            bridge_err = exc
+    if bridge_err is not None:
+        errors.append(f"- 浏览器桥接: {bridge_err}")
+
+    # 3) Automatic Playwright fallback for Douyin or cookie-gated pages
+    try:
+        return _download_via_playwright(url, tmp_dir, settings)
+    except Exception as pw_err:
+        errors.append(f"- 无头浏览器兜底: {pw_err}")
+        raise RuntimeError("视频解析失败：\n" + "\n".join(errors)) from pw_err
+
+
 def read_video_content(url_or_text: str, focus: str = "") -> str:
     """Read and understand a video URL (Douyin, Bilibili, YouTube, etc.)."""
     url = extract_url(url_or_text)
@@ -722,26 +861,20 @@ def read_video_content(url_or_text: str, focus: str = "") -> str:
     with tempfile.TemporaryDirectory(prefix="universal_reader_") as tmp:
         tmp_dir = Path(tmp)
         pw_video_path: Path | None = None
+        bridge_err: Exception | None = None
 
-        try:
-            meta = _fetch_metadata(url, settings)
-        except Exception as ytdlp_err:
-            # 1) Bilibili API fallback (lightweight, bypasses overseas IP 412 without a browser)
-            if _is_bilibili_url(url):
-                try:
-                    meta, pw_video_path = _download_bilibili_via_api(url, tmp_dir, settings)
-                except Exception as bili_err:
-                    raise RuntimeError(
-                        f"B站视频解析失败：\n- yt-dlp: {ytdlp_err}\n- B站API兜底: {bili_err}"
-                    ) from bili_err
-            else:
-                # 2) Automatic Playwright fallback for Douyin or cookie-gated pages
-                try:
-                    meta, pw_video_path = _download_via_playwright(url, tmp_dir, settings)
-                except Exception as pw_err:
-                    raise RuntimeError(
-                        f"视频解析失败：\n- yt-dlp: {ytdlp_err}\n- 浏览器渲染兜底: {pw_err}"
-                    ) from pw_err
+        # 0) 强风控平台 + 已配置桥接：优先用用户自己的浏览器获取
+        if settings.bridge_token and _bridge_preferred(url):
+            try:
+                meta, pw_video_path = _download_via_bridge(url, tmp_dir, settings)
+            except Exception as exc:
+                bridge_err = exc
+
+        if pw_video_path is None:
+            try:
+                meta = _fetch_metadata(url, settings)
+            except Exception as ytdlp_err:
+                meta, pw_video_path = _fallback_download(url, tmp_dir, settings, ytdlp_err, bridge_err)
 
         title = meta.get("title") or "未知标题"
         uploader = meta.get("uploader") or meta.get("channel") or "未知作者"
