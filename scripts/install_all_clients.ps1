@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     一键安装 universal-reader-mcp 虚拟环境，并自动接入 Antigravity / Cursor / Claude Code。
     执行前会自动备份原配置文件（.bak）。
