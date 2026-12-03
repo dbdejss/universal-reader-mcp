@@ -15,7 +15,28 @@
 
 ## 快速开始（给 GitHub 其他用户）
 
-### 方式 A：使用 `uvx` 一行命令接入（推荐，无需手动建环境）
+### 方式 0：一句话让 AI 帮你装好（Windows，推荐）
+
+前提：电脑已安装 [Git](https://git-scm.com/download/win) 和 [Python 3.10+](https://www.python.org/downloads/)（安装时勾选 Add to PATH）。
+
+把下面这段话直接发给 **Claude Code / Cursor / Antigravity** 的 Agent：
+
+```text
+帮我安装 GitHub 上的 https://github.com/dbdejss/universal-reader-mcp ：
+1. 克隆到 D:\AI\universal-reader-mcp（目录已存在就先 git pull 更新）；
+2. 在项目目录运行 powershell -ExecutionPolicy Bypass -File .\scripts\install_all_clients.ps1 -EnableBridge；
+3. 告诉我脚本最后提示的下一步，并提醒我在 .env 里填 GEMINI_API_KEY，不要把 .env 内容打印出来。
+```
+
+安装脚本会自动完成：创建虚拟环境并安装依赖、生成 `.env` 和浏览器桥接令牌、接入 Antigravity / Cursor / Claude Code 三端 MCP、设置浏览器桥接服务开机自启。
+
+**装完后还需要你手动做两件事**（AI 无法替你操作）：
+1. 在 `.env` 里填入 `GEMINI_API_KEY`（[免费获取](https://aistudio.google.com/apikey)），开启「看画面 + 听口播」的增强模式；
+2. 如需读取**抖音 / 小红书**：Chrome 打开 `chrome://extensions` → 开启「开发者模式」→「加载已解压的扩展程序」选择项目里的 `browser-extension` 目录 → 在扩展设置页填入 `http://127.0.0.1:8765` 和 `.env` 里的 `BRIDGE_TOKEN`。
+
+最后重启你的 AI 工具，粘贴一个视频链接试试。
+
+### 方式 A：使用 `uvx` 一行命令接入（无需手动建环境，不含浏览器桥接）
 
 在 **Cursor**（`~/.cursor/mcp.json`）、**Claude Code**（`~/.claude.json`）或 **Antigravity**（`~/.gemini/config/mcp_config.json`）中添加：
 
@@ -42,9 +63,9 @@
 ```powershell
 git clone https://github.com/dbdejss/universal-reader-mcp.git
 cd universal-reader-mcp
-Copy-Item .env.example .env
-# 编辑 .env 填入 GEMINI_API_KEY
-.\scripts\install_all_clients.ps1
+# 自动生成 .env、安装依赖、接入三端；-EnableBridge 同时设置浏览器桥接开机自启
+powershell -ExecutionPolicy Bypass -File .\scripts\install_all_clients.ps1 -EnableBridge
+# 然后编辑 .env 填入 GEMINI_API_KEY
 ```
 
 ---
@@ -58,6 +79,9 @@ Copy-Item .env.example .env
 | `VLM_API_KEY` / `VLM_BASE_URL` / `VLM_MODEL` | 可选 | 备用 OpenAI 兼容视觉模型（如 Qwen-VL / GPT-4o），用于关键帧识图 |
 | `COOKIES_FILE` | 可选 | 浏览器导出的 `cookies.txt` 路径，用于需登录态的抖音/B站/小红书视频 |
 | `MAX_VIDEO_SIZE_MB` | 可选 | 单次下载视频体积上限，默认 `100` |
+| `BRIDGE_TOKEN` | 桥接必填 | 浏览器桥接令牌，安装脚本自动生成，需填入 Chrome 扩展设置页 |
+| `BRIDGE_URL` / `BRIDGE_TIMEOUT` / `BRIDGE_MAX_PER_MINUTE` | 可选 | 桥接地址（默认 `http://127.0.0.1:8765`）、单次等待秒数（默认 150）、每分钟上限（默认 6） |
+| `MCP_AUTH_TOKEN` | 远程模式必填 | 远程 HTTP 模式的 Bearer 鉴权密钥 |
 
 ## 远程部署模式（可选）
 
@@ -86,9 +110,9 @@ universal-reader --transport streamable-http --host 0.0.0.0 --port 8000
 | **网页文章 / 博客 / GitHub / 技术文档** | ✅ 直接支持 | `httpx + trafilatura` 直连提取，动态页自动降级 `r.jina.ai` |
 | **YouTube** | ✅ 直接支持 | `yt-dlp` 解析字幕与视频流 |
 | **B站（Bilibili）** | ✅ 直接支持 | 支持常规视频与字幕；高码率/大会员内容可配 `COOKIES_FILE` |
-| **抖音（Douyin）** | ✅ 直接支持 | 当 `yt-dlp` 遇到访客 Cookie 限制时，自动调用本地 Edge/Chrome 无头渲染捕获视频流（无需手动导 Cookie） |
+| **抖音（Douyin）** | ⚠️ 需浏览器桥接 | 网页端有动态签名风控，`yt-dlp` / 无头浏览器 / cookies.txt 基本都会 403；请启用下方「浏览器桥接模式」 |
 | **小红书（图文 / 文案）** | ✅ 直接支持 | 可直接提取标题、作者、正文文案与话题标签 |
-| **小红书（视频画面）** | ⚠️ 需配置 `COOKIES_FILE` | 平台强制登录墙拦截未登录视频流，配置后即可正常解析 |
+| **小红书（视频画面）** | ⚠️ 需浏览器桥接 | 平台强制登录墙拦截未登录视频流，启用浏览器桥接并在 Chrome 登录后即可解析 |
 
 ### 3. 需要额外安装 `ffmpeg` 或下载 Playwright 浏览器吗？
 - **不需要手动安装 `ffmpeg`**：项目内置了 `imageio-ffmpeg`，会自动提供 `ffmpeg` 二进制用于视频合并与关键帧抽帧。
@@ -110,14 +134,16 @@ AI 工具 ──MCP──> universal-reader ──HTTP──> 桥接服务(127.0
 ```
 
 ### 1. 启动桥接服务
-`.env` 中已生成 `BRIDGE_TOKEN`，然后运行：
+安装脚本已在 `.env` 中生成 `BRIDGE_TOKEN`。推荐设置为登录后无窗口自动启动（日志在 `bridge.log`）：
 ```powershell
-.\.venv\Scripts\python.exe -m universal_reader.bridge.server
+powershell -ExecutionPolicy Bypass -File .\scripts\install_bridge_autostart.ps1
+# 取消开机自启：加 -Uninstall
 ```
+临时手动运行也可以：`.\.venv\Scripts\python.exe -m universal_reader.bridge.server`
 
 ### 2. 安装 Chrome 扩展
 1. 打开 `chrome://extensions`，右上角开启「开发者模式」；
-2. 点「加载已解压的扩展程序」，选择项目里的 `browser-extension` 目录；
+2. 点「加载已解压的扩展程序」，选择项目里的 `browser-extension` 目录（也可以从 [Releases](https://github.com/dbdejss/universal-reader-mcp/releases) 下载扩展 zip 解压后加载）；
 3. 点扩展图标 →「打开设置」，填入桥接地址 `http://127.0.0.1:8765` 和 `.env` 里的 `BRIDGE_TOKEN`，保存；
 4. 扩展弹窗显示「已连接桥接服务」即可。
 
